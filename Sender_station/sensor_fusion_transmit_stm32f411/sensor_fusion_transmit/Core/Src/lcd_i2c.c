@@ -20,6 +20,32 @@ static uint8_t             lcd_addr8 = (0x27u << 1); /* default 0x27 */
 static I2C_HandleTypeDef  *lcd_hi2c  = &hi2c1;
 static uint8_t             lcd_bl    = BL;
 
+/* ── I2C1 bus recovery (9 SCL clocks + SWRST) for STM32F4 I2C v1 ────────── */
+static void i2c1_bus_recover(I2C_HandleTypeDef *hi2c)
+{
+    GPIO_InitTypeDef g = {0};
+    HAL_I2C_DeInit(hi2c);
+
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+    g.Pin   = GPIO_PIN_8 | GPIO_PIN_9;
+    g.Mode  = GPIO_MODE_OUTPUT_OD;
+    g.Pull  = GPIO_PULLUP;
+    g.Speed = GPIO_SPEED_FREQ_HIGH;
+    HAL_GPIO_Init(GPIOB, &g);
+
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_9, GPIO_PIN_SET);
+    for (int i = 0; i < 9; i++) {
+        HAL_GPIO_WritePin(GPIOB, GPIO_PIN_8, GPIO_PIN_RESET);
+        for (volatile int d = 0; d < 200; d++) {}
+        HAL_GPIO_WritePin(GPIOB, GPIO_PIN_8, GPIO_PIN_SET);
+        for (volatile int d = 0; d < 200; d++) {}
+    }
+
+    SET_BIT(hi2c->Instance->CR1, I2C_CR1_SWRST);
+    CLEAR_BIT(hi2c->Instance->CR1, I2C_CR1_SWRST);
+    HAL_I2C_Init(hi2c);
+}
+
 /* ── Low-level expander write (matches Arduino LiquidCrystal_I2C) ───────── */
 static HAL_StatusTypeDef expander_write(uint8_t data)
 {
@@ -27,11 +53,10 @@ static HAL_StatusTypeDef expander_write(uint8_t data)
     uint8_t b = (uint8_t)(data | lcd_bl);
     HAL_StatusTypeDef st = HAL_I2C_Master_Transmit(lcd_hi2c, lcd_addr8, &b, 1, 25);
     if (st != HAL_OK) {
-        ok = 0;
-        /* Recover I2C peripheral state if locked up by bus transient or ACK failure */
-        if (lcd_hi2c->ErrorCode != HAL_I2C_ERROR_NONE || lcd_hi2c->State != HAL_I2C_STATE_READY) {
-            HAL_I2C_DeInit(lcd_hi2c);
-            HAL_I2C_Init(lcd_hi2c);
+        i2c1_bus_recover(lcd_hi2c);
+        st = HAL_I2C_Master_Transmit(lcd_hi2c, lcd_addr8, &b, 1, 25);
+        if (st != HAL_OK) {
+            ok = 0;
         }
     }
     return st;
@@ -42,11 +67,9 @@ static HAL_StatusTypeDef pulse_enable(uint8_t data)
 {
     HAL_StatusTypeDef st = expander_write((uint8_t)(data | EN));
     if (st != HAL_OK) return st;
-    HAL_Delay(1);  /* enable pulse width > 450 ns */
+    /* At 50 kHz I2C, each byte transfer takes ~200 us (>450 ns pulse & >37 us exec) */
     st = expander_write((uint8_t)(data & ~EN));
-    if (st != HAL_OK) return st;
-    HAL_Delay(1);  /* execution time > 37 us */
-    return HAL_OK;
+    return st;
 }
 
 /* ── Write 4 bits (matches Arduino write4bits) ──────────────────────────── */
