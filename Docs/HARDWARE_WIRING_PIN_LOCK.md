@@ -1,6 +1,7 @@
 # Team Artemis — Hardware Wiring & Working Pin Lock Reference
 
 **Target MCU:** STM32F722ZET6 (NUCLEO-F722ZE, ST-LINK SN: `0667FF565380535067092550`)  
+> **Porting Notice:** For the **STM32F411CEU6 (WeAct Black Pill V2.0)** port, see [STM32F411_BLACKPILL_PINOUT.md](STM32F411_BLACKPILL_PINOUT.md).
 **Firmware Project:** `Sender_station/sensor_fusion_transmit/sensor_fusion_transmit`  
 **Build Script:** `build_stm32.ps1` (GCC Arm Embedded 14.3.1, `-mcpu=cortex-m7 -mfpu=fpv5-sp-d16 -mfloat-abi=hard`)  
 **Status:** Fully verified and operational on physical hardware (100% test pass).
