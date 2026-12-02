@@ -162,6 +162,19 @@ if ($DebugConsole -eq "USB_CDC") {
 
 $OBJECTS = @()
 
+# Generate compile_commands.json for clangd / IDE IntelliSense
+$cdbEntries = @()
+$allC = @($CSOURCES) + @($SX126X_SOURCES) + @($HAL_SOURCES)
+foreach ($src in $allC) {
+    $normSrc = ($src -replace "\\", "/")
+    $cdbEntries += [ordered]@{
+        directory = ($PROJECT -replace "\\", "/")
+        arguments = @($CC) + $CFLAGS + $INCLUDES + @("-c", $normSrc)
+        file      = $normSrc
+    }
+}
+$cdbEntries | ConvertTo-Json -Depth 4 | Set-Content -Path "$PROJECT/compile_commands.json" -Encoding UTF8
+
 Write-Host "=== STM32F411CEU6 (WeAct Black Pill V2.0) Build [DebugConsole=$DebugConsole] ===" -ForegroundColor Cyan
 
 Write-Host "Step 1: Compiling Core C sources..." -ForegroundColor Green
