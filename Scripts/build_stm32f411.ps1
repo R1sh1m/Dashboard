@@ -1,7 +1,15 @@
 #!/usr/bin/env pwsh
 # Build script for STM32F411CEU6 (WeAct Black Pill V2.0) sensor_fusion_transmit
+# Usage: .\Scripts\build_stm32f411.ps1 [-DebugConsole USB_CDC|USART6]
+
+param(
+    [ValidateSet("USB_CDC", "USART6")]
+    [string]$DebugConsole = "USB_CDC"
+)
 
 $ErrorActionPreference = "Stop"
+
+$usbCdcDefine = if ($DebugConsole -eq "USB_CDC") { "-DDEBUG_CONSOLE_USB_CDC=1" } else { "-DDEBUG_CONSOLE_USB_CDC=0" }
 
 # Ensure STM32CubeCLT GNU tools are on PATH if not already present
 if (-not (Get-Command "arm-none-eabi-gcc" -ErrorAction SilentlyContinue)) {
@@ -25,6 +33,7 @@ $STARTUP_DIR = "$PROJECT/Core/Startup"
 $DRIVERS_DIR = "$PROJECT/Drivers"
 $HAL_SRC_DIR = "$DRIVERS_DIR/STM32F4xx_HAL_Driver/Src"
 $SX126X_DIR = "$PROJECT/sx126x_driver/src"
+$USB_MW_DIR = "$PROJECT/Middlewares/ST/STM32_USB_Device_Library"
 $LD_SCRIPT = "$PROJECT/STM32F411CEUX_FLASH.ld"
 $BSEC_LIB = "$PROJECT/Core/Lib/bsec/libalgobsec.a"
 
@@ -59,6 +68,7 @@ $CFLAGS = @(
     "-DSTM32F411xE"
     "-DUSE_HAL_DRIVER"
     "-DDEBUG"
+    $usbCdcDefine
 )
 
 # Include paths
@@ -72,6 +82,12 @@ $INCLUDES = @(
     "-I$INC_DIR/bsec"
     "-I$INC_DIR/bsec/config"
 )
+if ($DebugConsole -eq "USB_CDC") {
+    $INCLUDES += @(
+        "-I$USB_MW_DIR/Core/Inc"
+        "-I$USB_MW_DIR/Class/CDC/Inc"
+    )
+}
 
 # Application & system C sources
 $CSOURCES = @(
@@ -93,6 +109,18 @@ $CSOURCES = @(
     "$SRC_DIR/lora_radio.c"
     "$INC_DIR/bsec/config/bsec_config.c"
 )
+if ($DebugConsole -eq "USB_CDC") {
+    $CSOURCES += @(
+        "$SRC_DIR/usb_device.c"
+        "$SRC_DIR/usbd_conf.c"
+        "$SRC_DIR/usbd_desc.c"
+        "$SRC_DIR/usbd_cdc_if.c"
+        "$USB_MW_DIR/Core/Src/usbd_core.c"
+        "$USB_MW_DIR/Core/Src/usbd_ctlreq.c"
+        "$USB_MW_DIR/Core/Src/usbd_ioreq.c"
+        "$USB_MW_DIR/Class/CDC/Src/usbd_cdc.c"
+    )
+}
 
 $ASOURCES = @(
     "$STARTUP_DIR/startup_stm32f411xe.s"
@@ -124,10 +152,17 @@ $HAL_SOURCES = @(
     "$HAL_SRC_DIR/stm32f4xx_hal_spi.c"
     "$HAL_SRC_DIR/stm32f4xx_hal_uart.c"
 )
+if ($DebugConsole -eq "USB_CDC") {
+    $HAL_SOURCES += @(
+        "$HAL_SRC_DIR/stm32f4xx_hal_pcd.c"
+        "$HAL_SRC_DIR/stm32f4xx_hal_pcd_ex.c"
+        "$HAL_SRC_DIR/stm32f4xx_ll_usb.c"
+    )
+}
 
 $OBJECTS = @()
 
-Write-Host "=== STM32F411CEU6 (WeAct Black Pill V2.0) Build ===" -ForegroundColor Cyan
+Write-Host "=== STM32F411CEU6 (WeAct Black Pill V2.0) Build [DebugConsole=$DebugConsole] ===" -ForegroundColor Cyan
 
 Write-Host "Step 1: Compiling Core C sources..." -ForegroundColor Green
 foreach ($src in $CSOURCES) {

@@ -1,6 +1,7 @@
 # STM32 Sender — Build & Flash Guide
 
-**Target:** STM32F722ZET6 (NUCLEO-F722ZE)  
+**Target:** STM32F722ZET6 (NUCLEO-F722ZE) — primary  
+**Parallel port:** STM32F411CEU6 (WeAct Black Pill V2.0) — see [`Docs/STM32F411_BLACKPILL_PINOUT.md`](STM32F411_BLACKPILL_PINOUT.md)  
 **Radio:** SX1262 LoRa module  
 **Toolchain:** STM32CubeIDE 6.x (or STM32CubeMX + Make)  
 **Purpose:** Robot-side sensor aggregation hub and LoRa transmitter.

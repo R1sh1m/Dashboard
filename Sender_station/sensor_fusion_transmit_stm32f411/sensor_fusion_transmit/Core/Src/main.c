@@ -11,12 +11,18 @@
 #include <stdio.h>
 #include <string.h>
 #include "app.h"
+#if DEBUG_CONSOLE_USB_CDC
+#include "usb_device.h"
+#include "usbd_cdc_if.h"
+#endif
 
 I2C_HandleTypeDef hi2c1;
 SPI_HandleTypeDef hspi1;
 UART_HandleTypeDef huart1;
 UART_HandleTypeDef huart2;
+#if !DEBUG_CONSOLE_USB_CDC
 UART_HandleTypeDef huart6;
+#endif
 
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
@@ -24,7 +30,9 @@ static void MX_I2C1_Init(void);
 static void MX_SPI1_Init(void);
 static void MX_USART1_UART_Init(void);
 static void MX_USART2_UART_Init(void);
+#if !DEBUG_CONSOLE_USB_CDC
 static void MX_USART6_UART_Init(void);
+#endif
 
 int main(void)
 {
@@ -36,11 +44,17 @@ int main(void)
   MX_SPI1_Init();
   MX_USART1_UART_Init();  /* LD2412 Radar on PB6/PB7 */
   MX_USART2_UART_Init();  /* NEO-M8N GPS on PA2/PA3 */
+#if DEBUG_CONSOLE_USB_CDC
+  MX_USB_DEVICE_Init();   /* USB OTG FS CDC on PA11/PA12 */
+  printf("\r\n=== Artemis Sender Boot (STM32F411CEU6) ===\r\n");
+  printf("USART1, USART2, USB CDC, I2C1, SPI1 initialized @ 96 MHz\r\n");
+#else
   MX_USART6_UART_Init();  /* Debug UART on PA11/PA12 */
 
   const char *uart_msg = "\r\n=== Artemis Sender Boot (STM32F411CEU6) ===\r\n";
   HAL_UART_Transmit(&huart6, (uint8_t *)uart_msg, (uint16_t)strlen(uart_msg), 100);
   printf("USART1, USART2, USART6, I2C1, SPI1 initialized @ 100 MHz\r\n");
+#endif
 
   app_init();
 
@@ -48,6 +62,9 @@ int main(void)
   while (1)
   {
     app_loop();
+#if DEBUG_CONSOLE_USB_CDC
+    CDC_Console_Poll();
+#endif
     uint32_t now = HAL_GetTick();
     if (now - led_t >= 500u)
     {
@@ -58,7 +75,9 @@ int main(void)
 }
 
 /**
-  * @brief System Clock Configuration (25 MHz HSE -> 100 MHz SYSCLK)
+  * @brief System Clock Configuration
+  *        USB CDC mode: 25 MHz HSE -> 96 MHz SYSCLK (48 MHz USB OTG FS)
+  *        USART6 mode:  25 MHz HSE -> 100 MHz SYSCLK
   */
 void SystemClock_Config(void)
 {
@@ -73,7 +92,11 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
   RCC_OscInitStruct.PLL.PLLM = 25;
+#if DEBUG_CONSOLE_USB_CDC
+  RCC_OscInitStruct.PLL.PLLN = 192;
+#else
   RCC_OscInitStruct.PLL.PLLN = 200;
+#endif
   RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV2;
   RCC_OscInitStruct.PLL.PLLQ = 4;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
@@ -163,6 +186,7 @@ static void MX_USART2_UART_Init(void)
   }
 }
 
+#if !DEBUG_CONSOLE_USB_CDC
 static void MX_USART6_UART_Init(void)
 {
   huart6.Instance = USART6;
@@ -178,6 +202,7 @@ static void MX_USART6_UART_Init(void)
     Error_Handler();
   }
 }
+#endif
 
 static void MX_GPIO_Init(void)
 {

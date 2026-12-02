@@ -16,6 +16,7 @@ extern "C" {
 
 /* Includes ------------------------------------------------------------------*/
 #include "stm32f4xx_hal.h"
+#include "app_config.h"
 
 /* Exported functions prototypes ---------------------------------------------*/
 void Error_Handler(void);
@@ -25,7 +26,9 @@ extern I2C_HandleTypeDef hi2c1;
 extern SPI_HandleTypeDef hspi1;
 extern UART_HandleTypeDef huart1;
 extern UART_HandleTypeDef huart2;
+#if !DEBUG_CONSOLE_USB_CDC
 extern UART_HandleTypeDef huart6;
+#endif
 
 /* WeAct Black Pill V2.0 Onboard LED (Active Low) & Key Button */
 #define LED_Pin GPIO_PIN_13

@@ -33,4 +33,10 @@
 /* ---- peripherals ---- */
 #define LCD_I2C_ADDR       0x27u   /* PCF8574T at 0x27 per hardware wiring (I2C1 PB8/PB9) */
 
+/* ---- debug console transport on PA11/PA12 ---- */
+/* 1 = USB OTG FS CDC VCP @ 96 MHz SYSCLK; 0 = USART6 115200 bps @ 100 MHz SYSCLK */
+#ifndef DEBUG_CONSOLE_USB_CDC
+#define DEBUG_CONSOLE_USB_CDC 1
+#endif
+
 #endif

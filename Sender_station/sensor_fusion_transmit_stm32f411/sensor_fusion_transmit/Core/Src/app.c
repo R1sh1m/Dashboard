@@ -741,8 +741,12 @@ static void set_uart1_config(uint32_t baud)
 
 void app_init(void) {
   const char *boot_msg = "\r\n=== SENDER TX BOOT ===\r\n";
+#if !DEBUG_CONSOLE_USB_CDC
   HAL_UART_Transmit(&huart6, (uint8_t *)boot_msg, (uint16_t)strlen(boot_msg),
                     100);
+#else
+  printf("%s", boot_msg);
+#endif
   printf("Sender TX start\r\n");
 
   /* All inits below return quickly with an ok/fail flag.  None blocks

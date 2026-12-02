@@ -3,9 +3,9 @@
 > [!NOTE]
 > This is the **initial working pinout** for the STM32F411CEU6 (WeAct Black Pill V2.0) port. It is subject to change as hardware wiring is finalized. The original STM32F722ZET6 (NUCLEO-F722ZE) pin lock remains unchanged in [HARDWARE_WIRING_PIN_LOCK.md](HARDWARE_WIRING_PIN_LOCK.md).
 
-**Target MCU:** STM32F411CEU6 (WeAct Black Pill V2.0, UFQFPN48, 512 KB Flash, 128 KB SRAM, 25 MHz HSE → 100 MHz SYSCLK)  
+**Target MCU:** STM32F411CEU6 (WeAct Black Pill V2.0, UFQFPN48, 512 KB Flash, 128 KB SRAM, 25 MHz HSE → 96 MHz SYSCLK in `USB_CDC` mode / 100 MHz SYSCLK in `USART6` mode)  
 **Firmware Project:** `Sender_station/sensor_fusion_transmit_stm32f411/sensor_fusion_transmit`  
-**Build Script:** `Scripts/build_stm32f411.ps1` (`arm-none-eabi-gcc`, `-mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard -DSTM32F411xE`)  
+**Build Script:** `Scripts/build_stm32f411.ps1 [-DebugConsole USB_CDC|USART6]` (`arm-none-eabi-gcc`, `-mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard -DSTM32F411xE`)  
 **Flash Script:** `Scripts/flash_stm32f411.ps1 -Approve [-Mode SWD|DFU]`
 
 ---
@@ -40,9 +40,9 @@
 | | RX | **PA12** | `USART6_RX` (AF8, 115200 bps) | External USB-UART TX | 3.3V |
 | | | | | | |
 | | | | | | |
-| **⚠️ USB / USART6 Conflict** | PA11/PA12 | Shared with `USB_OTG_FS` (D−/D+) | Cannot use USB CDC and USART6 debug simultaneously | Choose one: | |
-| | | | | • USART6 debug on PA11/PA12 (current) — lose USB CDC | |
-| | | | | • USB CDC debug — free USART6, reconfigure SYSCLK to 96 MHz | |
+| **⚠️ USB / USART6 Conflict** | PA11/PA12 | Shared with `USB_OTG_FS` (D−/D+) | Cannot use USB CDC and USART6 debug simultaneously | Selectable at build time via `-DebugConsole`: | |
+| | | | | • `USB_CDC` (default): USB OTG FS VCP @ 96 MHz SYSCLK (`-DDEBUG_CONSOLE_USB_CDC=1`) | |
+| | | | | • `USART6`: 115200 bps UART @ 100 MHz SYSCLK (`-DDEBUG_CONSOLE_USB_CDC=0`) | |
 | **Onboard Peripherals** | User LED | **PC13** | GPIO Output PP (Active Low) | Blue LED on Black Pill | — |
 | | KEY Button | **PA0** | GPIO Input (Pull-Up) | User button on Black Pill | — |
 | | SWD Debug | **PA13 / PA14** | `SYS_JTMS-SWDIO` / `SYS_JTCK-SWCLK` | 4-pin SWD header | 3.3V |
@@ -66,3 +66,145 @@
    - Black Pill V2.0 uses a **25 MHz HSE** crystal (`RCC_HSE_ON`, `PLLM=25`, `PLLN=200`, `PLLP=2` → `100 MHz` SYSCLK, `50 MHz` APB1, `100 MHz` APB2).
 5. **Bosch BSEC Library (`libalgobsec.a`):**
    - Verified via `arm-none-eabi-readelf -A`: the existing `Core/Lib/bsec/libalgobsec.a` is compiled for `7E-M` / `VFPv4-D16` / `SP only` (`-mfpu=fpv4-sp-d16 -mfloat-abi=hard`), which is directly compatible with STM32F411CEU6 Cortex-M4F.
+
+---
+
+## 3. Build & Flash
+
+### 3.1 Build
+
+Run from the `Dashboard` root:
+
+```powershell
+.\Scripts\build_stm32f411.ps1
+```
+
+**Toolchain:** `arm-none-eabi-gcc` (from STM32CubeCLT 1.22.0)  
+**Flags:** `-mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -O2 -DSTM32F411xE`  
+**Linker script:** `STM32F411CEUX_FLASH.ld` (512 KB Flash / 128 KB RAM)  
+**Output:** `Sender_station/sensor_fusion_transmit_stm32f411/sensor_fusion_transmit/bin/sensor_fusion_transmit_f411.{elf,bin,hex,map}`
+
+**Verified build output:** `text: 83496, data: 140, bss: 14072` (~16% flash, ~11% RAM)
+
+### 3.2 Flash
+
+Run from the `Dashboard` root:
+
+```powershell
+# SWD mode (requires ST-LINK probe connected)
+.\Scripts\flash_stm32f411.ps1 -Approve -Mode SWD
+
+# DFU mode (Black Pill in DFU bootloader: hold BOOT0 + press NRST, release BOOT0)
+.\Scripts\flash_stm32f411.ps1 -Approve -Mode DFU
+```
+
+**DFU entry procedure:**
+1. Disconnect USB power from the Black Pill.
+2. Hold the **BOOT0** button (or jumper BOOT0 to 3.3V).
+3. Press and release **NRST** (reset).
+4. Release **BOOT0**.
+5. The device enumerates as `VID=0x0483, PID=0xDF11` (STM32 DFU bootloader).
+6. Flash with the DFU command above.
+7. After flashing, power-cycle the board (remove BOOT0 jumper) to run the application.
+
+**⚠️ DFU flashing notes:**
+- The STM32 DFU bootloader on the WeAct Black Pill V2.0 is sensitive to block size. If `STM32CubeProgrammer` fails verification (reads back zeros), use the Python `usb1`-based DFU downloader with 256-byte blocks and `CLRSTATUS` retry between blocks.
+- After flashing via DFU, USB CDC (COM11) is unavailable because `PA11`/`PA12` are now `USART6_TX`/`USART6_RX`. Use an external 3.3V USB-UART adapter on `PA11`/`PA12` for debug output, or switch debug to USB CDC (see Section 4, Option 2).
+
+### 3.3 CubeMX Regeneration
+
+The `.ioc` is hand-edited for F411CEU6/UFQFPN48 (CubeMX `cubemx_create_ioc` and `cubemx_plan_ioc_changes` fail for this MCU). Do not regenerate from CubeMX without re-verifying the pinout against Section 1. Use `cubemx_validate_ioc` only to check consistency, not to overwrite.
+
+---
+
+## 4. E2E Test Procedure (Black Pill)
+
+Adapted from [`EndToEnd_Test_Procedure.md`](EndToEnd_Test_Procedure.md) for the F411 port.
+
+### Prerequisites
+
+- [ ] STM32F411 firmware built (`.\Scripts\build_stm32f411.ps1`)
+- [ ] STM32F411 flashed (`.\Scripts\flash_stm32f411.ps1 -Approve -Mode DFU`)
+- [ ] External 3.3V USB-UART adapter connected to `PA11` (TX) / `PA12` (RX) at 115200 baud
+- [ ] Serial terminal (PuTTY, Tera Term, or `python -m serial.tools.miniterm`)
+- [ ] ESP32 ground receiver built and flashed (COM3)
+- [ ] React dashboard running (`npm run dev` → http://localhost:5173)
+
+### Step 1: Verify STM32 Startup
+
+1. Connect the USB-UART adapter to `PA11`/`PA12` (power the Black Pill via 5V/3.3V header or power-only USB cable — do not connect a host USB controller to D-/D+ while the UART adapter is attached).
+2. Open serial terminal at 115200 baud on the adapter's COM port.
+3. Reset the board (press NRST).
+4. **Expected output:**
+   ```
+   Artemis TX start
+   BME688 ok
+   SX1262 ok
+   ```
+5. **If FAIL:** Check `lora_radio.h` LoRa config, BME688 I2C pull-ups, SPI wiring.
+
+### Step 2: Verify STM32 Telemetry Transmission
+
+1. Leave serial terminal open.
+2. Wait ~15 seconds (TELEM_MS period).
+3. **Expected:** Periodic telemetry packet lines appear.
+4. **If no output:** Check USART2 (GPS) / USART1 (Radar) sensor drivers, LoRa TX power, antenna connection.
+
+### Step 3: Verify ESP32 LoRa Reception
+
+1. Connect ESP32 via USB-C (COM3).
+2. Open serial monitor: `python -m serial.tools.miniterm COM3 115200`.
+3. **Expected startup:**
+   ```
+   artemis_rx: Artemis Ground Receiver booting...
+   lora_radio: SX126x radio initialized
+   artemis_rx: Radio in continuous RX mode
+   artemis_rx: Ground bridge initialized
+   ```
+4. Power on STM32 transmitter.
+5. **Expected:** JSON lines appear on ESP32 serial output when LoRa packets arrive.
+
+### Step 4: Verify Dashboard Reception
+
+1. Open http://localhost:5173.
+2. Click **Connect** in the Wireless Link card.
+3. Select the ESP32 serial port (COM3).
+4. **Expected:** Telemetry cards populate with live sensor data.
+
+### Step 5: Test Report Template
+
+```json
+{
+  "test_date": "2026-12-02",
+  "board": "WeAct Black Pill V2.0",
+  "mcu": "STM32F411CEU6",
+  "firmware_version": "0.1.0-f411",
+  "build_text": "83496",
+  "build_data": "140",
+  "build_bss": "14072",
+  "flash_mode": "DFU",
+  "stm32_startup": "PASS/FAIL",
+  "stm32_telemetry": "PASS/FAIL",
+  "esp32_lora_init": "PASS/FAIL",
+  "esp32_json_output": "PASS/FAIL",
+  "json_schema_match": "PASS/FAIL",
+  "dashboard_connection": "PASS/FAIL",
+  "dashboard_data": "PASS/FAIL",
+  "overall": "PASS/FAIL",
+  "notes": ""
+}
+```
+
+---
+
+## 5. Known Limitations & Workarounds
+
+| Issue | Impact | Workaround |
+|-------|--------|------------|
+| **USART6 / USB FS conflict on PA11/PA12** | Cannot use USB CDC debug and USART6 debug simultaneously | Use external USB-UART adapter on PA11/PA12, or switch debug to USB CDC (reconfigure SYSCLK to 96 MHz, route `__io_putchar` through USB CDC) |
+| **No ST-LINK on Black Pill** | SWD flash not available without external probe | Use DFU mode (hold BOOT0 + press NRST) |
+| **DFU bootloader unreliable** | Large writes may fail verification | Use Python `usb1` DFU downloader with 256-byte blocks + `CLRSTATUS` retry |
+| **`.ioc` not CubeMX-native** | `cubemx_create_ioc` / `cubemx_plan_ioc_changes` fail | Hand-edit `.ioc`; use `cubemx_validate_ioc` for consistency checks only |
+| **No `UART5` / `USART3` on F411** | Radar and debug UART remapped vs F722 | Radar on `USART1` (PB6/PB7), debug on `USART6` (PA11/PA12) |
+| **No `PE`/`PF` ports on UFQFPN48** | SX1262 control pins remapped | Grouped on `PB0`, `PB1`, `PB10`, `PB12`, `PB13` |
+

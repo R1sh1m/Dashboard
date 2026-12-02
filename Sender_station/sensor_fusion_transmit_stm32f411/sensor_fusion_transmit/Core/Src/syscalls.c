@@ -31,14 +31,21 @@
 #include <sys/times.h>
 
 #include "main.h"
+#if DEBUG_CONSOLE_USB_CDC
+#include "usbd_cdc_if.h"
+#endif
 
 
 /* Variables */
 int __io_putchar(int ch)
 {
-    /* Finite timeout so printf never hangs when ST-LINK VCOM is disconnected
+#if DEBUG_CONSOLE_USB_CDC
+    CDC_Console_PutChar((uint8_t)ch);
+#else
+    /* Finite timeout so printf never hangs when UART adapter is disconnected
      * (headless / wall-plug operation). 10 ms is enough for one byte at 115200. */
     HAL_UART_Transmit(&huart6, (uint8_t *)&ch, 1, 10);
+#endif
     return ch;
 }
 

@@ -108,6 +108,7 @@ void HAL_UART_MspInit(UART_HandleTypeDef* huart)
     HAL_NVIC_SetPriority(USART2_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(USART2_IRQn);
   }
+#if !DEBUG_CONSOLE_USB_CDC
   else if (huart->Instance == USART6)
   {
     /* Debug Console (115200 bps): PA11=TX, PA12=RX */
@@ -123,6 +124,7 @@ void HAL_UART_MspInit(UART_HandleTypeDef* huart)
     HAL_NVIC_SetPriority(USART6_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(USART6_IRQn);
   }
+#endif
 }
 
 void HAL_UART_MspDeInit(UART_HandleTypeDef* huart)
@@ -139,10 +141,12 @@ void HAL_UART_MspDeInit(UART_HandleTypeDef* huart)
     HAL_GPIO_DeInit(GPIOA, GPIO_PIN_2 | GPIO_PIN_3);
     HAL_NVIC_DisableIRQ(USART2_IRQn);
   }
+#if !DEBUG_CONSOLE_USB_CDC
   else if (huart->Instance == USART6)
   {
     __HAL_RCC_USART6_CLK_DISABLE();
     HAL_GPIO_DeInit(GPIOA, GPIO_PIN_11 | GPIO_PIN_12);
     HAL_NVIC_DisableIRQ(USART6_IRQn);
   }
+#endif
 }

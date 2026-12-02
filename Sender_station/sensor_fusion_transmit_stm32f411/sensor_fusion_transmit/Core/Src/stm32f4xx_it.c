@@ -12,7 +12,11 @@
 
 extern UART_HandleTypeDef huart1;
 extern UART_HandleTypeDef huart2;
+#if DEBUG_CONSOLE_USB_CDC
+extern PCD_HandleTypeDef hpcd_USB_OTG_FS;
+#else
 extern UART_HandleTypeDef huart6;
+#endif
 
 void NMI_Handler(void)
 {
@@ -66,10 +70,17 @@ void USART2_IRQHandler(void)
   HAL_UART_IRQHandler(&huart2);
 }
 
+#if DEBUG_CONSOLE_USB_CDC
+void OTG_FS_IRQHandler(void)
+{
+  HAL_PCD_IRQHandler(&hpcd_USB_OTG_FS);
+}
+#else
 void USART6_IRQHandler(void)
 {
   HAL_UART_IRQHandler(&huart6);
 }
+#endif
 
 void EXTI15_10_IRQHandler(void)
 {
