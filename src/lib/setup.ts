@@ -11,7 +11,8 @@ import type { SetupState, DriverResult, FirewallResult, SerialPortInfo } from '.
 
 /**
  * Reads the persisted setup state from Electron storage.
- * Returns `{ completed: false, apiKeys: {} }` in browser dev mode.
+ * Returns `{ completed: true, apiKeys: {} }` in browser mode since the
+ * first-run setup wizard is only for the installed Electron desktop app.
  */
 export async function getSetupState(): Promise<SetupState> {
   if (typeof window !== 'undefined' && window.electronAPI?.invoke) {
@@ -23,8 +24,8 @@ export async function getSetupState(): Promise<SetupState> {
       return { completed: false, apiKeys: {} };
     }
   }
-  // Browser dev: no setup completed yet
-  return { completed: false, apiKeys: {} };
+  // Browser mode: skip Electron-only first-run setup wizard
+  return { completed: true, apiKeys: {} };
 }
 
 /**

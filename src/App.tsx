@@ -100,8 +100,10 @@ export function App() {
   // 10-20 Hz telemetry. Critical state (serial status, GPS position, E-STOP)
   // updates synchronously.
   const [, startTransition] = useTransition();
-  // Setup wizard state
-  const [setupComplete, setSetupComplete] = useState<boolean>(false);
+  // Setup wizard state (only shown in Electron desktop app on first run)
+  const [setupComplete, setSetupComplete] = useState<boolean>(
+    () => typeof window !== 'undefined' && !window.electronAPI?.invoke
+  );
 
   // Check setup state on mount
   useEffect(() => {
