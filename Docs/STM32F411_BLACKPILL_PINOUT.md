@@ -49,7 +49,54 @@
 
 ---
 
-## 2. Key Architectural Differences vs. NUCLEO-F722ZE
+## 2. Physical Header Quick-Reference (Top View, USB-C at Top)
+
+```
+                 ┌────────────[ USB-C ]────────────┐
+  [GND]   B12 ●  │ PB12 (SX1262 RXEN)       5V ○ │  5V  → LCD VCC, LD2412 VCC
+  [GND]   B13 ●  │ PB13 (SX1262 TXEN)      GND ○ │  GND → Common Ground
+  [GND]   B14 ●  │ PB14 (free)             3V3 ○ │  3V3 → BME688, GPS, SX1262
+  [GND]   B15 ●  │ PB15 (free)             B10 ○ │  PB10 → SX1262 DIO1 (IRQ)
+  [KEY]   A8  ●  │ PA8  (free)             B2  ○ │  PB2  (BOOT1 - keep free)
+          A9  ●  │ PA9  (free)             B1  ○ │  PB1  → SX1262 BUSY
+          A10 ●  │ PA10 (free)             B0  ○ │  PB0  → SX1262 NRESET
+  [USB-]  A11 ●  │ PA11 (USB_DM / TX6)     A7  ○ │  PA7  → SX1262 MOSI (SPI1)
+  [USB+]  A12 ●  │ PA12 (USB_DP / RX6)     A6  ○ │  PA6  → SX1262 MISO (SPI1)
+          A15 ●  │ PA15 (free)             A5  ○ │  PA5  → SX1262 SCK  (SPI1)
+          B3  ●  │ PB3  (SWO / free)       A4  ○ │  PA4  → SX1262 NSS/CS
+          B4  ●  │ PB4  (free)             A3  ○ │  PA3  → GPS TX (USART2_RX)
+          B5  ●  │ PB5  (free)             A2  ○ │  PA2  → GPS RX (USART2_TX)
+  [RADAR] B6  ●  │ PB6  (USART1_TX)        A1  ○ │  PA1  (free)
+  [RADAR] B7  ●  │ PB7  (USART1_RX)        A0  ○ │  PA0  (KEY button)
+  [I2C]   B8  ●  │ PB8  (I2C1_SCL)         C15 ○ │  PC15 (LSE)
+  [I2C]   B9  ●  │ PB9  (I2C1_SDA)         C14 ○ │  PC14 (LSE)
+          5V  ●  │ 5V                      C13 ○ │  PC13 (Blue LED, Active Low)
+          GND ●  │ GND                    VBAT ○ │  VBAT
+          3V3 ●  │ 3V3                    NRST ○ │  NRST (Reset)
+                 └─────────[ SWD: A13/A14 ]────────┘
+```
+
+### Build & Flash Commands
+- **Build USB CDC console (default, 96 MHz, debug over USB-C):**
+  ```powershell
+  .\Scripts\build_stm32f411.ps1 -DebugConsole USB_CDC
+  ```
+- **Build USART6 console (100 MHz, debug over PA11/PA12 USB-UART adapter):**
+  ```powershell
+  .\Scripts\build_stm32f411.ps1 -DebugConsole USART6
+  ```
+- **Flash via USB DFU (hold `BOOT0`, press `NRST`, release `BOOT0`):**
+  ```powershell
+  .\Scripts\flash_stm32f411.ps1 -Approve -Mode DFU
+  ```
+- **Flash via ST-LINK SWD:**
+  ```powershell
+  .\Scripts\flash_stm32f411.ps1 -Approve -Mode SWD
+  ```
+
+---
+
+## 3. Key Architectural Differences vs. NUCLEO-F722ZE
 
 1. **USART Remapping (No `UART5` / `USART3` on F411):**
    - STM32F411CEU6 has 3 USARTs (`USART1`, `USART2`, `USART6`).
