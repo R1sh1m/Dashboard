@@ -303,6 +303,12 @@ static uint8_t s_serial_len = 0;
  * @brief Parse a text command line and forward as PKT_CMD to the robot.
  * Returns 0 on success, <0 on error.
  */
+static uint8_t  s_pending_cmd_frame[PROTO_MAX_FRAME];
+static uint8_t  s_pending_cmd_len = 0;
+static uint16_t s_pending_cmd_seq = 0;
+static uint8_t  s_pending_cmd_retries = 0;
+static uint32_t s_pending_cmd_next_ms = 0;
+
 static int serial_forward_cmd(const char *line, uint8_t len)
 {
     /* Trim trailing whitespace/newline */
@@ -315,7 +321,7 @@ static int serial_forward_cmd(const char *line, uint8_t len)
         if (cmd[i] == '\r' || cmd[i] == '\n') { cmd[i] = '\0'; break; }
     }
 
-    uint8_t pl[8]; uint8_t n = 0; uint8_t opcode = 0;
+    uint8_t pl[8]; uint8_t n = 1; uint8_t opcode = 0;
 
     if (strncmp(cmd, "RADAR_SENS", 10) == 0) {
         opcode = CMD_RADAR_SENS;
@@ -343,44 +349,56 @@ static int serial_forward_cmd(const char *line, uint8_t len)
         } else return -1;
     } else if (strcmp(cmd, "ESTOP") == 0) {
         opcode = CMD_ESTOP;
-        n = 0;
     } else {
         return -1; /* unknown command */
     }
+    pl[0] = opcode;
 
     /* Build and send PKT_CMD frame to robot (ADDR_ROBOT) with incrementing seq */
     static uint16_t s_cmd_seq = 1;
     uint16_t seq = s_cmd_seq++;
     if (s_cmd_seq == 0) s_cmd_seq = 1;
-    uint8_t frame[PROTO_MAX_FRAME];
-    size_t flen = proto_build(frame, PKT_CMD, FLAG_ACK_REQ, seq, ADDR_ROBOT, pl, n);
+    size_t flen = proto_build(s_pending_cmd_frame, PKT_CMD, FLAG_ACK_REQ, seq,
+                              ADDR_ROBOT, pl, n);
     if (flen == 0) return -2;
-    int rc = radio_send(frame, (uint8_t)flen);
+    s_pending_cmd_len = (uint8_t)flen;
+    s_pending_cmd_seq = seq;
+    s_pending_cmd_retries = 4;
+    s_pending_cmd_next_ms = (uint32_t)(esp_timer_get_time() / 1000) + 350u;
+    int rc = radio_send(s_pending_cmd_frame, s_pending_cmd_len);
     if (rc != 0) return -3;
     ESP_LOGI(TAG, "Fwd cmd opcode=0x%02x seq=%u len=%u to robot", opcode, seq, n);
     return 0;
 }
 
 /**
- * @brief Poll UART0 for incoming command lines and forward them.
+ * @brief Poll UART0 for incoming command lines and retry un-ACKed commands.
  * Call from app_main loop. Non-blocking.
  */
 void ground_bridge_poll_serial(void)
 {
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    if (s_pending_cmd_retries > 0 && (int32_t)(now - s_pending_cmd_next_ms) >= 0) {
+        s_pending_cmd_retries--;
+        s_pending_cmd_next_ms = now + 350u;
+        radio_send(s_pending_cmd_frame, s_pending_cmd_len);
+        ESP_LOGI(TAG, "Retry cmd seq=%u (left=%u)", s_pending_cmd_seq, s_pending_cmd_retries);
+    }
 #if !USE_NATIVE_USB_CDC
     /* UART0: read available bytes */
     uint8_t buf[32];
     int rd = uart_read_bytes(UART_NUM_0, buf, sizeof(buf), 0);
-    if (rd <= 0) return;
-    for (int i = 0; i < rd; i++) {
-        char c = (char)buf[i];
-        if (c == '\n' || c == '\r') {
-            if (s_serial_len > 0) {
-                serial_forward_cmd(s_serial_cmd, s_serial_len);
-                s_serial_len = 0;
+    if (rd > 0) {
+        for (int i = 0; i < rd; i++) {
+            char c = (char)buf[i];
+            if (c == '\n' || c == '\r') {
+                if (s_serial_len > 0) {
+                    serial_forward_cmd(s_serial_cmd, s_serial_len);
+                    s_serial_len = 0;
+                }
+            } else if (s_serial_len < SERIAL_CMD_BUF - 1) {
+                s_serial_cmd[s_serial_len++] = c;
             }
-        } else if (s_serial_len < SERIAL_CMD_BUF - 1) {
-            s_serial_cmd[s_serial_len++] = c;
         }
     }
 #endif
@@ -641,6 +659,14 @@ void ground_bridge_process_frame(const uint8_t *buf, uint8_t len, int8_t rssi, i
     }
     
     /* Non-fragmented packet */
+    if (h.type == PKT_ACK && h.payload_len >= sizeof(pl_ack_t)) {
+        pl_ack_t rx_ack;
+        memcpy(&rx_ack, pl, sizeof(rx_ack));
+        if (s_pending_cmd_retries > 0 && rx_ack.acked_seq == s_pending_cmd_seq) {
+            s_pending_cmd_retries = 0;
+            ESP_LOGI(TAG, "CMD ACK received for seq=%u", rx_ack.acked_seq);
+        }
+    }
     shadow_update(h.type, pl, h.payload_len, rssi, snr);
     
     /* Send ACK if requested */
