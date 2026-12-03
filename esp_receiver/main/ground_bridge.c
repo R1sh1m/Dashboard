@@ -580,8 +580,14 @@ void ground_bridge_init(void)
         }
     }
 #else
-    /* UART0 is already configured by ESP-IDF console at 115200 baud */
-    ESP_LOGI(TAG, "Ground bridge ready (UART0 stdout @ 115200)");
+    /* Install UART0 RX driver so ground_bridge_poll_serial() can read commands */
+    if (!uart_is_driver_installed(UART_NUM_0)) {
+        esp_err_t uerr = uart_driver_install(UART_NUM_0, 256, 0, 0, NULL, 0);
+        if (uerr != ESP_OK) {
+            ESP_LOGE(TAG, "uart_driver_install(UART0) failed: %d", uerr);
+        }
+    }
+    ESP_LOGI(TAG, "Ground bridge ready (UART0 @ 115200)");
 #endif
 }
 
