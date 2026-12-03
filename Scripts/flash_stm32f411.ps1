@@ -40,8 +40,8 @@ if ($Mode -eq "DFU") {
     Write-Host "Flashing via USB DFU (ensure Black Pill is in DFU mode: hold BOOT0 + press NRST)..." -ForegroundColor Cyan
     & $programmer -c port=USB1 -w $elfFile -v -s
 } else {
-    Write-Host "Flashing via ST-LINK SWD..." -ForegroundColor Cyan
-    & $programmer -c port=SWD -w $elfFile -v -rst
+    Write-Host "Flashing via ST-LINK SWD (under reset)..." -ForegroundColor Cyan
+    & $programmer -c port=SWD mode=UR freq=1000 -w $elfFile -v -rst
 }
 
 if ($LASTEXITCODE -eq 0) {

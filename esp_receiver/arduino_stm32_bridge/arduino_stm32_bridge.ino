@@ -17,7 +17,12 @@ HardwareSerial stm32Serial(2);
 const int STM32_RX_PIN = GPIO_NUM_16;  // ESP32 RX2 ← STM32 TX (A11)
 const int STM32_TX_PIN = GPIO_NUM_17;  // ESP32 TX2 → STM32 RX (A12)
 
+// Uncomment to emit a periodic bridge heartbeat on USB-CDC:
+// #define BRIDGE_HEARTBEAT
+
+#ifdef BRIDGE_HEARTBEAT
 unsigned long last_heartbeat = 0;
+#endif
 
 void setup() {
   Serial.begin(115200);
@@ -35,28 +40,27 @@ void setup() {
   Serial.println("========================================");
   Serial.println("Bridge ready.");
   Serial.println();
-  
+
+#ifdef BRIDGE_HEARTBEAT
   last_heartbeat = millis();
+#endif
 }
 
 void loop() {
-  // Forward STM32 -> Laptop (USB-CDC) - non-blocking, one byte at a time
-  if (stm32Serial.available()) {
-    uint8_t c = stm32Serial.read();
-    Serial.write(c);
+  // Drain all available bytes STM32 -> Laptop (USB-CDC)
+  while (stm32Serial.available()) {
+    Serial.write((uint8_t)stm32Serial.read());
   }
   
-  // Forward Laptop -> STM32 - non-blocking, one byte at a time
-  if (Serial.available()) {
-    uint8_t c = Serial.read();
-    stm32Serial.write(c);
+  // Drain all available bytes Laptop -> STM32
+  while (Serial.available()) {
+    stm32Serial.write((uint8_t)Serial.read());
   }
-  
-  // Heartbeat every 2 seconds
+
+#ifdef BRIDGE_HEARTBEAT
   if (millis() - last_heartbeat > 2000) {
     Serial.println("[HEARTBEAT] Bridge alive, UART2 listening...");
     last_heartbeat = millis();
   }
-  
-  delay(1);
+#endif
 }
