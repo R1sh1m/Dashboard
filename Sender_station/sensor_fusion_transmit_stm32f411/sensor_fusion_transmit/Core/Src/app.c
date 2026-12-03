@@ -26,6 +26,10 @@ typedef struct {
 } rb_t;
 static rb_t gps_rb, ld_rb;
 static uint8_t gps_byte, ld_byte;
+#if !DEBUG_CONSOLE_USB_CDC
+static rb_t uart6_rb;
+static uint8_t uart6_byte;
+#endif
 static void rb_put(rb_t *r, uint8_t c) {
   uint16_t n = (r->h + 1) % RB_SZ;
   if (n != r->t) {
@@ -114,6 +118,11 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *h) {
     g_uart5_rx_count++;
     rb_put(&ld_rb, ld_byte);
     HAL_UART_Receive_IT(h, &ld_byte, 1);
+#if !DEBUG_CONSOLE_USB_CDC
+  } else if (h->Instance == USART6) {
+    rb_put(&uart6_rb, uart6_byte);
+    HAL_UART_Receive_IT(h, &uart6_byte, 1);
+#endif
   }
 }
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *h) {
@@ -126,6 +135,10 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *h) {
     g_uart5_err_count++;
     HAL_UART_Receive_IT(h, &ld_byte, 1);
   }
+#if !DEBUG_CONSOLE_USB_CDC
+  if (h->Instance == USART6)
+    HAL_UART_Receive_IT(h, &uart6_byte, 1);
+#endif
 }
 void HAL_GPIO_EXTI_Callback(uint16_t pin) {
   if (pin == LORA_DIO1_Pin)
@@ -771,6 +784,12 @@ void app_init(void) {
   __HAL_UART_CLEAR_FEFLAG(&huart2);
   __HAL_UART_CLEAR_NEFLAG(&huart2);
   HAL_UART_Receive_IT(&huart2, &gps_byte, 1);
+#if !DEBUG_CONSOLE_USB_CDC
+  __HAL_UART_CLEAR_OREFLAG(&huart6);
+  __HAL_UART_CLEAR_FEFLAG(&huart6);
+  __HAL_UART_CLEAR_NEFLAG(&huart6);
+  HAL_UART_Receive_IT(&huart6, &uart6_byte, 1);
+#endif
   set_uart1_config(256000);
   printf("USART1 initialized at 256000 baud (LD2410B default)\r\n");
   /* LD2412 full-feature configuration runs as a state machine in app_loop */
@@ -1009,6 +1028,51 @@ void app_loop(void) {
       g_ubx_nav_pvt_seen = 1;
     }
   }
+#if !DEBUG_CONSOLE_USB_CDC
+  /* ---- USART6 command processing (ESP32 bridge) ----
+   * Accepts text commands: ESTOP, PING, SERVO <deg>, STATUS */
+  static char uart6_line[64];
+  static uint8_t uart6_len = 0;
+  static uint8_t g_mock_servo_deg = 90u;
+  while (rb_get(&uart6_rb, &c)) {
+    if (c == '\r' || c == '\n') {
+      if (uart6_len > 0) {
+        uart6_line[uart6_len] = '\0';
+        printf("[USART6 CMD] %s\r\n", uart6_line);
+        if (strcmp(uart6_line, "ESTOP") == 0) {
+          app_on_cmd(CMD_ESTOP, NULL, 0, now);
+        } else if (strcmp(uart6_line, "PING") == 0) {
+          printf("PONG\r\n");
+        } else if (strncmp(uart6_line, "SERVO ", 6) == 0) {
+          if (g_estop) {
+            printf("[SERVO MOCK] rejected (ESTOP active)\r\n");
+          } else {
+            int raw_deg = atoi(uart6_line + 6);
+            if (raw_deg < 0)
+              raw_deg = 0;
+            else if (raw_deg > 180)
+              raw_deg = 180;
+            g_mock_servo_deg = (uint8_t)raw_deg;
+            uint16_t pwm_us =
+                (uint16_t)(500u + ((uint32_t)g_mock_servo_deg * 2000u) / 180u);
+            printf("[SERVO MOCK] angle=%u deg pwm=%u us\r\n",
+                   (unsigned)g_mock_servo_deg, (unsigned)pwm_us);
+          }
+        } else if (strcmp(uart6_line, "STATUS") == 0) {
+          printf("[STATUS] estop=%u gps_fix=%u gps_sats=%u radar_det=%u "
+                 "servo_deg=%u\r\n",
+                 (unsigned)g_estop, (unsigned)g_gps.fix, (unsigned)g_gps.sats,
+                 (unsigned)(g_rad.state != 0), (unsigned)g_mock_servo_deg);
+        } else {
+          printf("[USART6] Unknown command: %s\r\n", uart6_line);
+        }
+        uart6_len = 0;
+      }
+    } else if (uart6_len < sizeof(uart6_line) - 1) {
+      uart6_line[uart6_len++] = (char)c;
+    }
+  }
+#endif
   while (rb_get(&ld_rb, &c)) {
     static uint32_t s_raw_rx_debug_count = 0;
     if (s_raw_rx_debug_count < 24) {
