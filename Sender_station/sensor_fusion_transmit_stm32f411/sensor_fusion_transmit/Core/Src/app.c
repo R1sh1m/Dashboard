@@ -1030,7 +1030,7 @@ void app_loop(void) {
   }
 #if !DEBUG_CONSOLE_USB_CDC
   /* ---- USART6 command processing (ESP32 bridge) ----
-   * Accepts text commands: ESTOP, PING, SERVO <deg>, STATUS */
+   * Accepts text commands: ESTOP, RESUME, CLEAR, PING, SERVO <deg>, STATUS */
   static char uart6_line[64];
   static uint8_t uart6_len = 0;
   static uint8_t g_mock_servo_deg = 90u;
@@ -1041,6 +1041,10 @@ void app_loop(void) {
         printf("[USART6 CMD] %s\r\n", uart6_line);
         if (strcmp(uart6_line, "ESTOP") == 0) {
           app_on_cmd(CMD_ESTOP, NULL, 0, now);
+        } else if (strcmp(uart6_line, "RESUME") == 0 ||
+                   strcmp(uart6_line, "CLEAR") == 0) {
+          g_estop = 0;
+          printf("[ESTOP] Cleared via USART6\r\n");
         } else if (strcmp(uart6_line, "PING") == 0) {
           printf("PONG\r\n");
         } else if (strncmp(uart6_line, "SERVO ", 6) == 0) {
@@ -1274,6 +1278,16 @@ void app_loop(void) {
       }
     }
   }
+
+  /* Clear latched E-STOP on WeAct Black Pill KEY button press (PA0, active-low) */
+  static uint8_t key_prev_pressed = 0;
+  uint8_t key_pressed =
+      (HAL_GPIO_ReadPin(KEY_GPIO_Port, KEY_Pin) == GPIO_PIN_RESET);
+  if (key_pressed && !key_prev_pressed && g_estop) {
+    g_estop = 0;
+    printf("[ESTOP] Cleared via KEY button\r\n");
+  }
+  key_prev_pressed = key_pressed;
 
   duty_refill(now);
   tx_try(now);
