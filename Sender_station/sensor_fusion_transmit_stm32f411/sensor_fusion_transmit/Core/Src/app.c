@@ -934,8 +934,9 @@ void app_loop(void) {
             if (f_idx > 6 && f[6] && *f[6]) {
               uint8_t q = (uint8_t)atoi(f[6]);
               if (!g_ubx_nav_pvt_seen && q > 0) {
-                /* GGA quality does not distinguish 2D/3D. */
-                g_gps.fix = 2;
+                /* GGA quality does not distinguish 2D/3D; preserve 3D from GSA. */
+                if (g_gps.fix < 2)
+                  g_gps.fix = 2;
                 g_gps.last_fix_ms = now ? now : 1;
               } else if (!g_ubx_nav_pvt_seen) {
                 /* Holdover: maintain 2D fix for GPS_HOLDOVER_MS if satellites
@@ -985,6 +986,17 @@ void app_loop(void) {
             }
             if (!g_ubx_nav_pvt_seen && f_idx > 8 && f[8] && *f[8]) {
               g_gps.hdg_cdeg = (uint16_t)parse_fixed(f[8], 2);
+            }
+            g_gps.last_ms = now ? now : 1;
+          } else if (strncmp(nmea_buf, "$GPGSA", 6) == 0 ||
+                     strncmp(nmea_buf, "$GNGSA", 6) == 0) {
+            /* f[2]=fix mode: 1=no fix, 2=2D, 3=3D */
+            if (!g_ubx_nav_pvt_seen && f_idx > 2 && f[2] && *f[2]) {
+              uint8_t mode = (uint8_t)atoi(f[2]);
+              if (mode == 2 || mode == 3) {
+                g_gps.fix = mode;
+                g_gps.last_fix_ms = now ? now : 1;
+              }
             }
             g_gps.last_ms = now ? now : 1;
           } else if (strncmp(nmea_buf, "$GPGSV", 6) == 0 ||
