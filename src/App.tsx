@@ -408,7 +408,7 @@ export function App() {
       ? gpsBasedState
       : reportedState;
   const isEStop = botState === 'EMERGENCY_STOP';
-  const signalLost = lastPacketTime !== null && now - lastPacketTime > 4000;
+  const signalLost = lastPacketTime !== null && now - lastPacketTime > 10000;
   const gpsInvalid = !gpsData?.valid;
   const changeMapControlMode = (mode: 'sensor' | 'manual') => {
     localStorage.setItem('artemis-map-control-mode', mode);

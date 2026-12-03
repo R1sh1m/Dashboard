@@ -79,6 +79,7 @@ app.use(express.static(distDir));
 let httpServer: HttpServer;
 let wss: WebSocketServer;
 let serialPort: SerialPort | null = null;
+let stopPortWatcher: (() => void) | null = null;
 let lastKnownTelemetry: TelemetryPacket | null = null;
 let commandQueue: string[] = [];
 let isProcessingCommand = false;
@@ -228,10 +229,16 @@ function onSerialData(data: Buffer) {
 }
 
 function onSerialConnect() {
+  if (stopPortWatcher) {
+    stopPortWatcher();
+    stopPortWatcher = null;
+  }
   broadcastStatus('CONNECTED', 'Connected to ESP32 ground bridge');
 }
 
 function onSerialDisconnect() {
+  serialPort = null;
+  serialBuffer = '';
   broadcastStatus('DISCONNECTED', 'Disconnected from ESP32 ground bridge');
   // Attempt auto-reconnect
   attemptReconnect();
@@ -239,12 +246,17 @@ function onSerialDisconnect() {
 
 function onSerialError(error: Error) {
   broadcastStatus('ERROR', error.message);
+  if (serialPort && !serialPort.isOpen) {
+    serialPort = null;
+    attemptReconnect();
+  }
 }
 
 // --- Auto-reconnect via port watcher ---
 
 function attemptReconnect() {
-  watchEsp32Port(async (portPath: string | null) => {
+  if (stopPortWatcher) return;
+  stopPortWatcher = watchEsp32Port(async (portPath: string | null) => {
     if (portPath && !serialPort) {
       try {
         await openSerialPort(portPath);
@@ -264,6 +276,7 @@ function attemptReconnect() {
 async function openSerialPort(portPath: string) {
   if (serialPort) {
     try { await serialPort.close(); } catch { /* ignore */ }
+    serialPort = null;
   }
   serialPort = new SerialPort({ path: portPath, baudRate: 115200 });
   serialBuffer = '';
@@ -407,7 +420,7 @@ void (async () => {
   } else {
     console.log('No ESP32 serial port found on startup; waiting for plug-in...');
     // Start watching for port changes
-    watchEsp32Port(async (path: string | null) => {
+    stopPortWatcher = watchEsp32Port(async (path: string | null) => {
       if (path && !serialPort) {
         try { await openSerialPort(path); } catch (err) { console.error('Reconnect failed:', err); }
       }

@@ -435,7 +435,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(({
       : (gps && gps.lng !== 0 ? gps.lng : null) ?? (homePosition?.lng && homePosition.lng !== 0 ? homePosition.lng : null) ?? fallbackLng;
 
     const now = Date.now();
-    const isSignalLost = lastPacketTime !== null && now - lastPacketTime > 4000;
+    const isSignalLost = lastPacketTime !== null && now - lastPacketTime > 10000;
     const isGpsInvalid = !gps || !gps.valid;
     const showWarning = isWarning ?? (isSignalLost || isGpsInvalid);
 
