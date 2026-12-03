@@ -377,6 +377,8 @@ __attribute__((weak)) void app_on_cmd(uint8_t cmd, const uint8_t *arg,
     /* TODO: drive a dedicated GPIO to the ESP32 motor controller - the PDF's
        STM32<->ESP32 link is simplex (ESP32 -> STM32), so E-STOP needs its own
        wire. */
+    if (g_lcd_ok)
+      lcd_print(1, "** E-STOP **");
     printf("E-STOP received\r\n");
   } else if (cmd == CMD_SYNC_TIME) {
     printf("SYNC_TIME received\r\n");
@@ -1179,8 +1181,10 @@ void app_loop(void) {
     on_tx_done(now);
   else if (ev == RADIO_EVT_TIMEOUT)
     on_tx_fail(now);
-  else if (ev == RADIO_EVT_RX_DONE)
+  else if (ev == RADIO_EVT_RX_DONE) {
     handle_rx(&rx, now);
+    radio_start_rx();
+  }
 
   if (g_txs == TX_WAIT_ACK && (int32_t)(now - g_ack_deadline) >= 0) {
     if (g_cur >= 0)

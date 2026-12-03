@@ -348,13 +348,16 @@ static int serial_forward_cmd(const char *line, uint8_t len)
         return -1; /* unknown command */
     }
 
-    /* Build and send PKT_CMD frame to robot (ADDR_ROBOT) */
+    /* Build and send PKT_CMD frame to robot (ADDR_ROBOT) with incrementing seq */
+    static uint16_t s_cmd_seq = 1;
+    uint16_t seq = s_cmd_seq++;
+    if (s_cmd_seq == 0) s_cmd_seq = 1;
     uint8_t frame[PROTO_MAX_FRAME];
-    size_t flen = proto_build(frame, PKT_CMD, FLAG_ACK_REQ, 0, ADDR_ROBOT, pl, n);
+    size_t flen = proto_build(frame, PKT_CMD, FLAG_ACK_REQ, seq, ADDR_ROBOT, pl, n);
     if (flen == 0) return -2;
     int rc = radio_send(frame, (uint8_t)flen);
     if (rc != 0) return -3;
-    ESP_LOGI(TAG, "Fwd cmd opcode=0x%02x len=%u to robot", opcode, n);
+    ESP_LOGI(TAG, "Fwd cmd opcode=0x%02x seq=%u len=%u to robot", opcode, seq, n);
     return 0;
 }
 
