@@ -120,6 +120,9 @@ bsec_v3-3-0-1/
 # Test artifacts
 Docs/TestResults/
 
+# Local research scratchpad (not committed)
+Docs/Research/
+
 # Electron build output (installers, unpacked apps, blockmaps)
 release/
 
